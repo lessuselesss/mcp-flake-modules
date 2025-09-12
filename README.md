@@ -6,7 +6,7 @@ A flake-parts based system for dynamic MCP (Model Context Protocol) server manag
 
 ```bash
 # Add to your flake inputs
-inputs.mcp-modules.url = "github:yourusername/mcp-flake-modules";
+inputs.mcp-modules.url = "github:lessuselesss/mcp-flake-modules";
 
 # Import in your flake
 imports = [
@@ -111,7 +111,7 @@ mcp-flake-modules/
 
 ```nix
 {
-  inputs.mcp-modules.url = "github:yourusername/mcp-flake-modules";
+  inputs.mcp-modules.url = "github:lessuselesss/mcp-flake-modules";
 
   outputs = inputs@{ flake-parts, mcp-modules, ... }:
     flake-parts.lib.mkFlake { inherit inputs; } {
@@ -128,7 +128,7 @@ mcp-flake-modules/
 ```nix
 {
   # Existing template inputs...
-  inputs.mcp-modules.url = "github:yourusername/mcp-flake-modules";
+  inputs.mcp-modules.url = "github:lessuselesss/mcp-flake-modules";
 
   outputs = inputs@{ flake-parts, mcp-modules, ... }:
     flake-parts.lib.mkFlake { inherit inputs; } {
@@ -261,7 +261,7 @@ imports = [
 ### Development Environment
 
 ```bash
-git clone https://github.com/yourusername/mcp-flake-modules
+git clone https://github.com/lessuselesss/mcp-flake-modules
 cd mcp-flake-modules
 nix develop
 

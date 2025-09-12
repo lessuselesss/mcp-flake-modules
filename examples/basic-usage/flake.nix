@@ -7,7 +7,7 @@
 
     # Import the MCP flake-modules
     mcp-modules = {
-      url = "path:/home/lessuseless/Projects/Flakes/nix-mcp-flake-modules";  # In real usage: "github:yourusername/mcp-flake-modules"
+      url = "github:lessuselesss/mcp-flake-modules";
       inputs.nixpkgs.follows = "nixpkgs";
       inputs.flake-parts.follows = "flake-parts";
     };
