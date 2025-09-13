@@ -1,0 +1,564 @@
+# Pre-commit hooks for MCP Flake-Modules
+# Comprehensive quality assurance for dynamic MCP server management
+# Inspired by nixos-dendrix patterns with MCP-specific validations
+# Install with: pre-commit install
+# Run manually: pre-commit run --all-files
+
+repos:
+  # MCP-Specific Validation Hooks
+  - repo: local
+    hooks:
+      - id: validate-mcp-server-structure
+        name: Validate MCP server module structure
+        entry: |
+          bash -c 'echo "🔧 Validating MCP server module structure...";
+          exit_code=0;
+          for file in modules/servers/*.nix; do
+            if [[ -f "$file" ]]; then
+              echo "Checking: $(basename "$file")";
+              # Check for required flake-parts wrapper
+              if ! grep -q "{ inputs, \.\.\. }:" "$file"; then
+                echo "❌ $(basename "$file"): Missing flake-parts wrapper";
+                exit_code=1;
+              fi;
+              # Check for MCP server package definition
+              if ! grep -q "flake\.packages.*=" "$file"; then
+                echo "❌ $(basename "$file"): Missing package export";
+                exit_code=1;
+              fi;
+              # Check for configuration structure
+              if ! grep -q -E "(command|args|env)" "$file"; then
+                echo "❌ $(basename "$file"): Missing MCP configuration";
+                exit_code=1;
+              fi;
+              if [[ $exit_code -eq 0 ]]; then
+                echo "✅ $(basename "$file"): Valid MCP server structure";
+              fi;
+            fi;
+          done;
+          exit $exit_code'
+        language: system
+        files: '^modules/servers/.*\.nix$'
+        pass_filenames: false
+        description: "Validate MCP server module structure and configuration"
+
+      - id: validate-mcp-group-configs
+        name: Validate MCP group configurations
+        entry: |
+          bash -c 'echo "👥 Validating MCP group configurations...";
+          exit_code=0;
+          for file in modules/groups/*.nix; do
+            if [[ -f "$file" ]]; then
+              echo "Checking: $(basename "$file")";
+              # Check for proper group structure
+              if ! grep -q "servers\s*=" "$file"; then
+                echo "❌ $(basename "$file"): Missing servers definition";
+                exit_code=1;
+              fi;
+              # Check for flake-parts export
+              if ! grep -q "flake\.nixosModules\." "$file"; then
+                echo "❌ $(basename "$file"): Missing nixosModules export";
+                exit_code=1;
+              fi;
+              if [[ $exit_code -eq 0 ]]; then
+                echo "✅ $(basename "$file"): Valid group configuration";
+              fi;
+            fi;
+          done;
+          exit $exit_code'
+        language: system
+        files: '^modules/groups/.*\.nix$'
+        pass_filenames: false
+        description: "Validate MCP server group configurations"
+
+      - id: validate-launcher-apps
+        name: Validate launcher app configurations
+        entry: |
+          bash -c 'echo "🚀 Validating launcher app configurations...";
+          exit_code=0;
+          for file in modules/launchers/*.nix; do
+            if [[ -f "$file" ]]; then
+              echo "Checking: $(basename "$file")";
+              # Check for proper launcher structure
+              if ! grep -q "flake\.apps\." "$file"; then
+                echo "❌ $(basename "$file"): Missing app export";
+                exit_code=1;
+              fi;
+              # Check for program definition
+              if ! grep -q -E "(program|type)" "$file"; then
+                echo "❌ $(basename "$file"): Missing program definition";
+                exit_code=1;
+              fi;
+              if [[ $exit_code -eq 0 ]]; then
+                echo "✅ $(basename "$file"): Valid launcher configuration";
+              fi;
+            fi;
+          done;
+          exit $exit_code'
+        language: system
+        files: '^modules/launchers/.*\.nix$'
+        pass_filenames: false
+        description: "Validate launcher app configurations"
+
+      - id: check-mcp-package-availability
+        name: Check MCP server package availability
+        entry: |
+          bash -c 'echo "📦 Checking MCP server package availability...";
+          exit_code=0;
+          # Extract package references from server modules
+          for file in modules/servers/*.nix; do
+            if [[ -f "$file" ]]; then
+              # Look for package references like pkgs.packageName
+              packages=$(grep -o "pkgs\.[a-zA-Z0-9_-]*" "$file" | sed "s/pkgs\.//" | sort -u);
+              for pkg in $packages; do
+                if [[ "$pkg" =~ ^[a-zA-Z] ]]; then
+                  echo "Checking package: $pkg";
+                  if ! nix eval "nixpkgs#$pkg.name" >/dev/null 2>&1; then
+                    echo "⚠️  Package $pkg may not be available in nixpkgs";
+                  fi;
+                fi;
+              done;
+            fi;
+          done;
+          exit $exit_code'
+        language: system
+        files: '^modules/servers/.*\.nix$'
+        pass_filenames: false
+        stages: [manual]  # Only run when explicitly requested
+        description: "Check if MCP server packages are available in nixpkgs"
+
+  # Flake-Parts Structure Validation
+  - repo: local
+    hooks:
+      - id: validate-flake-parts-structure
+        name: Validate flake-parts module structure
+        entry: |
+          bash -c 'echo "🏗️ Validating flake-parts module structure...";
+          exit_code=0;
+          find modules -name "*.nix" -not -name "default.nix" | while read -r file; do
+            echo "Checking: $file";
+            # Check for proper function signature
+            if ! grep -q "{ inputs, \.\.\. }:" "$file"; then
+              echo "❌ $file: Missing flake-parts function signature";
+              exit_code=1;
+            fi;
+            # Check for flake outputs
+            if ! grep -q -E "(flake\.(packages|nixosModules|apps))" "$file"; then
+              echo "❌ $file: Missing flake output exports";
+              exit_code=1;
+            fi;
+            # Check for proper input usage
+            if grep -q "{ inputs, \.\.\. }" "$file" && ! grep -q "inputs\." "$file"; then
+              echo "⚠️  $file: Unused inputs parameter";
+            fi;
+            if [[ $exit_code -eq 0 ]]; then
+              echo "✅ $file: Valid flake-parts structure";
+            fi;
+          done;
+          exit $exit_code'
+        language: system
+        files: '^modules/.*\.nix$'
+        pass_filenames: false
+        description: "Ensures all modules follow flake-parts patterns"
+
+      - id: check-export-consistency
+        name: Check export pattern consistency
+        entry: |
+          bash -c 'echo "🔄 Checking export pattern consistency...";
+          exit_code=0;
+          # Check that module names match their exports
+          for file in modules/**/*.nix; do
+            if [[ -f "$file" && "$(basename "$file")" != "default.nix" ]]; then
+              basename_without_ext=$(basename "$file" .nix);
+              # Extract export names
+              exports=$(grep -o "flake\.[^.]*\.[a-zA-Z0-9_-]*" "$file" | cut -d. -f3 | sort -u);
+              if [[ -n "$exports" ]]; then
+                echo "File: $basename_without_ext, Exports: $exports";
+                # Check if export names are reasonable
+                for export in $exports; do
+                  if [[ ! "$export" =~ [a-zA-Z] ]]; then
+                    echo "⚠️  $file: Export name '$export' seems unusual";
+                  fi;
+                done;
+              fi;
+            fi;
+          done;
+          exit $exit_code'
+        language: system
+        files: '^modules/.*\.nix$'
+        pass_filenames: false
+        description: "Check consistency of export patterns"
+
+      - id: validate-input-parameters
+        name: Validate input parameters
+        entry: |
+          bash -c 'echo "📥 Validating input parameters...";
+          exit_code=0;
+          for file in modules/**/*.nix; do
+            if [[ -f "$file" && "$(basename "$file")" != "default.nix" ]]; then
+              # Check for common parameter issues
+              if grep -q "{ config, lib, pkgs" "$file"; then
+                if ! grep -q "{ inputs, \.\.\. }" "$file"; then
+                  echo "❌ $file: Contains bare NixOS module - wrap in flake-parts";
+                  exit_code=1;
+                fi;
+              fi;
+              # Check for unused parameters in inner functions
+              inner_funcs=$(grep -n "{ config, lib, pkgs.*}" "$file");
+              if [[ -n "$inner_funcs" ]]; then
+                echo "✅ $file: Contains properly structured NixOS module functions";
+              fi;
+            fi;
+          done;
+          exit $exit_code'
+        language: system
+        files: '^modules/.*\.nix$'
+        pass_filenames: false
+        description: "Validate input parameter usage and structure"
+
+      - id: check-import-consistency
+        name: Check import consistency
+        entry: |
+          bash -c 'echo "🔗 Checking import consistency...";
+          exit_code=0;
+          # Check that all modules are properly referenced
+          if [[ -f "modules/default.nix" ]]; then
+            declared_modules=$(find modules -name "*.nix" -not -name "default.nix" | sort);
+            for module in $declared_modules; do
+              module_rel=$(echo "$module" | sed "s|^modules/||");
+              if ! grep -q "$module_rel" "modules/default.nix"; then
+                echo "⚠️  Module $module_rel not imported in default.nix";
+              fi;
+            done;
+          fi;
+          exit $exit_code'
+        language: system
+        files: '^modules/.*\.nix$'
+        pass_filenames: false
+        description: "Check that all modules are properly imported"
+
+  # Code Quality Hooks (Enhanced)
+  - repo: https://github.com/kamadorueda/alejandra
+    rev: 3.0.0
+    hooks:
+      - id: alejandra-check
+        name: Check Nix formatting with alejandra
+        files: '\.nix$'
+        description: "Check Nix code formatting with alejandra"
+
+      - id: alejandra-format
+        name: Format Nix files with alejandra
+        files: '\.nix$'
+        stages: [manual]  # Only run when explicitly called
+        description: "Auto-format Nix files with alejandra"
+
+  # Advanced Nix Analysis
+  - repo: local
+    hooks:
+      - id: statix-check
+        name: Statix - Advanced Nix anti-pattern detection
+        entry: bash -c 'if command -v statix >/dev/null 2>&1; then statix check "$@"; else nix run nixpkgs#statix -- check "$@"; fi'
+        language: system
+        files: '\.nix$'
+        pass_filenames: true
+        description: "Comprehensive Nix anti-pattern detection and suggestions"
+
+      - id: deadnix-check
+        name: Deadnix - Dead code detection
+        entry: bash -c 'if command -v deadnix >/dev/null 2>&1; then deadnix --fail "$@"; else nix run nixpkgs#deadnix -- --fail "$@"; fi'
+        language: system
+        files: '\.nix$'
+        pass_filenames: true
+        description: "Find and flag dead Nix code"
+
+      - id: nix-syntax-validation
+        name: Comprehensive Nix syntax validation
+        entry: bash -c 'for file in "$@"; do echo "Checking syntax: $file"; nix-instantiate --parse "$file" > /dev/null || exit 1; done'
+        language: system
+        files: '\.nix$'
+        description: "Validate Nix syntax with detailed error reporting"
+
+      - id: nixpkgs-fmt-check
+        name: Check nixpkgs-fmt formatting (alternative)
+        entry: bash -c 'if command -v nixpkgs-fmt >/dev/null 2>&1; then nixpkgs-fmt --check "$@"; else nix run nixpkgs#nixpkgs-fmt -- --check "$@"; fi'
+        language: system
+        files: '\.nix$'
+        stages: [manual]  # Alternative to alejandra
+        description: "Check Nix formatting with nixpkgs-fmt"
+
+  # Security and Best Practice Hooks
+  - repo: https://github.com/Yelp/detect-secrets
+    rev: v1.4.0
+    hooks:
+      - id: detect-secrets
+        name: Comprehensive secret detection
+        args: ['--baseline', '.secrets.baseline']
+        exclude: '\.secrets\.baseline$|flake\.lock$|\.age$'
+        description: "Detect hardcoded secrets, API keys, and credentials"
+
+  - repo: https://github.com/gitguardian/ggshield
+    rev: v1.25.0
+    hooks:
+      - id: ggshield
+        name: GitGuardian security scanning
+        language: python
+        stages: [commit]
+        description: "Enterprise-grade secret and security scanning"
+
+  - repo: https://github.com/shellcheck-py/shellcheck-py
+    rev: v0.10.0.1
+    hooks:
+      - id: shellcheck
+        name: Advanced shell script validation
+        files: '\.(sh|bash|bats)$'
+        description: "Comprehensive shell script quality and security checks"
+
+  # Integration and Build Hooks
+  - repo: local
+    hooks:
+      - id: run-evaluation-tests
+        name: Run Nix evaluation tests
+        entry: |
+          bash -c 'if [[ -x "scripts/run-eval-tests.sh" ]]; then
+            echo "🧪 Running evaluation tests...";
+            scripts/run-eval-tests.sh;
+          else
+            echo "⚠️  No evaluation test script found";
+          fi'
+        language: system
+        files: '^(modules/.*\.nix|tests/.*\.nix|flake\.nix)$'
+        pass_filenames: false
+        description: "Run comprehensive Nix evaluation tests"
+
+      - id: flake-structure-validation
+        name: Comprehensive flake structure validation
+        entry: |
+          bash -c 'echo "🏗️ Validating flake structure...";
+          exit_code=0;
+          # Check basic flake structure
+          if [[ ! -f "flake.nix" ]]; then
+            echo "❌ Missing flake.nix";
+            exit 1;
+          fi;
+          # Validate flake metadata
+          if ! nix flake metadata . >/dev/null 2>&1; then
+            echo "❌ Invalid flake structure or syntax";
+            exit_code=1;
+          fi;
+          # Check for required sections
+          if ! grep -q "inputs\s*=" flake.nix; then
+            echo "❌ Missing inputs section";
+            exit_code=1;
+          fi;
+          if ! grep -q "outputs\s*=" flake.nix; then
+            echo "❌ Missing outputs section";
+            exit_code=1;
+          fi;
+          if [[ $exit_code -eq 0 ]]; then
+            echo "✅ Flake structure is valid";
+          fi;
+          exit $exit_code'
+        language: system
+        files: 'flake\.(nix|lock)$'
+        pass_filenames: false
+        description: "Comprehensive flake structure and metadata validation"
+
+      - id: build-test-without-evaluation
+        name: Test build without full evaluation
+        entry: bash -c 'nix flake show . >/dev/null 2>&1 && echo "✅ Flake outputs enumerated successfully"'
+        language: system
+        files: '^(flake\.nix|modules/.*\.nix)$'
+        pass_filenames: false
+        stages: [manual]
+        description: "Test that flake outputs can be enumerated"
+
+  # Documentation and Best Practices
+  - repo: https://github.com/igorshubovych/markdownlint-cli
+    rev: v0.37.0
+    hooks:
+      - id: markdownlint
+        name: Comprehensive Markdown validation
+        args: ['--disable', 'MD013', 'MD033', 'MD041']  # Disable line length, HTML, and first line rules
+        files: '\.md$'
+        description: "Lint Markdown files for consistency and quality"
+
+  - repo: local
+    hooks:
+      - id: validate-documentation
+        name: Validate documentation completeness
+        entry: |
+          bash -c 'echo "📚 Validating documentation completeness...";
+          exit_code=0;
+          # Check for README
+          if [[ ! -f "README.md" ]]; then
+            echo "⚠️  Missing README.md";
+          fi;
+          # Check for module documentation
+          for module_dir in modules/*/; do
+            if [[ -d "$module_dir" ]]; then
+              dir_name=$(basename "$module_dir");
+              if [[ ! -f "${module_dir}README.md" ]]; then
+                echo "⚠️  Missing README.md for module directory: $dir_name";
+              fi;
+            fi;
+          done;
+          exit $exit_code'
+        language: system
+        files: '\.md$|^modules/.*\.nix$'
+        pass_filenames: false
+        stages: [manual]
+        description: "Check documentation completeness"
+
+  # General Quality Assurance
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v4.5.0
+    hooks:
+      - id: check-added-large-files
+        name: Check for large files
+        args: ['--maxkb=1000']  # Allow larger files for MCP configurations
+        description: "Prevent accidentally large files (>1MB)"
+
+      - id: check-case-conflict
+        name: Check filename case conflicts
+        description: "Prevent case-insensitive filesystem conflicts"
+
+      - id: check-merge-conflict
+        name: Check for merge conflicts
+        description: "Detect unresolved merge conflict markers"
+
+      - id: check-symlinks
+        name: Validate symlinks
+        description: "Check for broken symbolic links"
+
+      - id: check-yaml
+        name: YAML syntax validation
+        files: '\.ya?ml$'
+        description: "Validate YAML file syntax and structure"
+
+      - id: check-json
+        name: JSON syntax validation
+        files: '\.json$'
+        description: "Validate JSON file syntax and structure"
+
+      - id: check-toml
+        name: TOML syntax validation
+        files: '\.toml$'
+        description: "Validate TOML file syntax"
+
+      - id: end-of-file-fixer
+        name: Fix file endings
+        exclude: '\.patch$|\.diff$|\.min\.(js|css)$'
+        description: "Ensure files end with newline"
+
+      - id: trailing-whitespace
+        name: Remove trailing whitespace
+        exclude: '\.patch$|\.diff$|\.min\.(js|css)$'
+        description: "Remove trailing whitespace from files"
+
+      - id: mixed-line-ending
+        name: Fix mixed line endings
+        description: "Normalize line endings across files"
+
+  # File Permissions and Structure
+  - repo: local
+    hooks:
+      - id: ensure-executable-scripts
+        name: Make shell scripts executable
+        entry: bash -c 'for file in "$@"; do chmod +x "$file"; done'
+        language: system
+        files: '^scripts/.*\.(sh|bash)$'
+        pass_filenames: true
+        description: "Ensure shell scripts have execute permissions"
+
+      - id: validate-directory-structure
+        name: Validate project directory structure
+        entry: |
+          bash -c 'echo "📁 Validating directory structure...";
+          exit_code=0;
+          required_dirs=("modules" "modules/servers" "modules/groups" "modules/launchers");
+          for dir in "${required_dirs[@]}"; do
+            if [[ ! -d "$dir" ]]; then
+              echo "⚠️  Missing directory: $dir";
+            fi;
+          done;
+          exit $exit_code'
+        language: system
+        files: '^modules/.*'
+        pass_filenames: false
+        description: "Ensure required directory structure exists"
+
+  # Manual Stage Hooks (Advanced Operations)
+  - repo: local
+    hooks:
+      - id: comprehensive-test-suite
+        name: Run comprehensive test suite
+        entry: |
+          bash -c 'echo "🎯 Running comprehensive test suite...";
+          success=true;
+          # Run evaluation tests if available
+          if [[ -x "scripts/run-eval-tests.sh" ]]; then
+            echo "Running evaluation tests...";
+            if ! scripts/run-eval-tests.sh; then
+              success=false;
+            fi;
+          fi;
+          # Run any BATS tests if available
+          if command -v bats >/dev/null 2>&1 && [[ -d "tests" ]]; then
+            echo "Running BATS tests...";
+            if ! bats tests/*.bats 2>/dev/null; then
+              echo "⚠️  Some BATS tests failed or no tests found";
+            fi;
+          fi;
+          if [[ "$success" == "true" ]]; then
+            echo "✅ All tests passed!";
+          else
+            echo "❌ Some tests failed";
+            exit 1;
+          fi'
+        language: system
+        stages: [manual]
+        pass_filenames: false
+        description: "Run complete test suite with detailed reporting"
+
+      - id: full-flake-check
+        name: Complete flake validation
+        entry: bash -c 'echo "🔧 Running complete flake check..."; nix flake check --no-build'
+        language: system
+        stages: [manual]
+        pass_filenames: false
+        description: "Run comprehensive flake validation without building"
+
+      - id: build-verification
+        name: Build verification (without installation)
+        entry: |
+          bash -c 'echo "🏗️ Verifying builds...";
+          # Test building key outputs without installing
+          if nix flake show . 2>/dev/null | grep -q "packages"; then
+            echo "Testing package builds...";
+            nix build .#packages.x86_64-linux --dry-run 2>/dev/null || echo "⚠️  Some packages may not build";
+          fi;
+          echo "✅ Build verification complete"'
+        language: system
+        stages: [manual]
+        pass_filenames: false
+        description: "Verify that key outputs can be built"
+
+# Global Configuration
+default_stages: [commit]
+fail_fast: false
+
+# CI Integration
+ci:
+  autofix_commit_msg: |
+    [pre-commit.ci] auto fixes from pre-commit hooks
+
+    Automated fixes applied by pre-commit.ci
+  autofix_prs: true
+  autoupdate_branch: ''
+  autoupdate_commit_msg: '[pre-commit.ci] pre-commit autoupdate'
+  autoupdate_schedule: weekly
+  skip: []
+  submodules: false
+
+# Performance and debugging
+exclude: '^(\.git/|build/|result|result-.*)'

@@ -64,9 +64,9 @@
             ${pkgs.nix}/bin/nix-instantiate --eval --expr "
               let
                 core = import ${./modules/core.nix} {
-                  inherit (import <nixpkgs> {}) lib;
+                  lib = (import ${inputs.nixpkgs} {}).lib;
                   self = null;
-                  flake-parts-lib = (import <nixpkgs> {}).lib;
+                  flake-parts-lib = (import ${inputs.nixpkgs} {}).lib;
                 };
               in builtins.isAttrs core
             " > /dev/null

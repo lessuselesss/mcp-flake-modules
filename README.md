@@ -1,319 +1,169 @@
-# MCP Flake-Modules
+# MCP Flake-Modules Pre-Commit System
 
-A flake-parts based system for dynamic MCP (Model Context Protocol) server management that integrates seamlessly with Nix development templates.
+Comprehensive quality assurance and validation system for MCP (Model Context Protocol) server flake-modules, inspired by nixos-dendrix patterns with MCP-specific validations.
 
 ## 🚀 Quick Start
 
+### Installation
 ```bash
-# Add to your flake inputs
-inputs.mcp-modules.url = "github:lessuselesss/mcp-flake-modules";
+# Install pre-commit hooks
+./scripts/run-precommit-hooks.sh install
 
-# Import in your flake
-imports = [
-  mcp-modules.flakeModules.mcpCore
-  mcp-modules.flakeModules.mcpDevGroup
-];
+# Run all commit-stage hooks
+./scripts/run-precommit-hooks.sh run
 
-# Start development servers
-nix run .#mcp-dev
+# Run MCP-specific validations
+./scripts/run-precommit-hooks.sh mcp --verbose
 ```
 
-## 📖 Overview
-
-**Problem**: MCP servers running continuously waste tokens and resources. Managing multiple servers manually is complex and error-prone.
-
-**Solution**: A modular, on-demand MCP server management system that enables:
-- 🎯 **Dynamic launching** - Servers start only when needed
-- 🔧 **Group-based management** - Logical server collections for different contexts
-- 🧩 **Modular composition** - Import only what your project needs
-- 🔄 **Template integration** - Clean integration with existing dev templates
-- 💾 **Zero code duplication** - Shared modules across projects
-
-## 🏗️ Architecture
-
-```
-mcp-flake-modules/
-├── flake.nix                    # Main flake with flakeModules outputs
-├── modules/
-│   ├── core.nix                 # Base MCP infrastructure
-│   ├── servers/                 # Individual server modules
-│   │   ├── git.nix              # Git operations
-│   │   ├── filesystem.nix       # File system access
-│   │   ├── github.nix           # GitHub integration
-│   │   ├── context7.nix         # Documentation/library access
-│   │   └── fetch.nix            # Web content fetching
-│   ├── groups/                  # Predefined server groups
-│   │   ├── dev.nix              # Development tools
-│   │   ├── web.nix              # Web development
-│   │   ├── ai.nix               # AI/LLM services
-│   │   └── data.nix             # Database/data tools
-│   └── launcher/                # Runtime management
-└── examples/                    # Usage examples
-    ├── basic-usage/
-    └── template-integration/
-```
-
-## 🎯 Features
-
-### Dynamic Server Management
-- **On-demand launching**: Servers start only when needed
-- **PID management**: Robust process tracking and cleanup
-- **Health monitoring**: Automatic startup verification
-- **Graceful shutdown**: Clean termination with fallback force-kill
-
-### Group-Based Operations
-- **Logical collections**: Related servers grouped together (dev, web, ai, data)
-- **Dependency management**: Groups can depend on other groups
-- **Custom groups**: Create project-specific server collections
-- **Selective starting**: Choose which groups to activate
-
-### Modular Composition
-- **Flake-parts integration**: Clean module separation and composition
-- **Selective imports**: Import only needed functionality
-- **Configuration overrides**: Template-specific customizations
-- **No code duplication**: Shared modules across projects
-
-### Development Integration
-- **Rich CLI tools**: Comprehensive management commands
-- **Environment setup**: Automatic directory and configuration creation
-- **Status monitoring**: Real-time server status and resource usage
-- **Log management**: Centralized logging with per-server log files
-
-## 📦 Available Modules
-
-### Core Module (`mcpCore`)
-**Always required** - Provides base infrastructure, launcher apps, and configuration system.
-
-### Server Modules
-| Module | Description | Groups |
-|--------|-------------|--------|
-| `mcpGit` | Git operations and repository management | dev, vcs |
-| `mcpFilesystem` | File system access and manipulation | dev, core |
-| `mcpGithub` | GitHub API integration | dev, vcs, web |
-| `mcpContext7` | Library documentation and code examples | ai, docs, dev |
-| `mcpFetch` | Web content fetching and API calls | web, api, dev |
-| `mcpPuppeteer` | Browser automation and testing | web |
-| `mcpSqlite` | SQLite database operations | data |
-| `mcpPostgres` | PostgreSQL database operations | data |
-| `mcpRedis` | Redis operations and caching | data |
-
-### Group Modules
-| Module | Servers | Use Case |
-|--------|---------|----------|
-| `mcpDevGroup` | git, filesystem, github | Core development workflow |
-| `mcpWebGroup` | fetch, puppeteer, brave-search | Web development and testing |
-| `mcpAiGroup` | context7, openai, anthropic | AI-assisted development |
-| `mcpDataGroup` | sqlite, postgres, redis | Database and data operations |
-
-## 🛠️ Usage
-
-### Basic Usage
-
-```nix
-{
-  inputs.mcp-modules.url = "github:lessuselesss/mcp-flake-modules";
-
-  outputs = inputs@{ flake-parts, mcp-modules, ... }:
-    flake-parts.lib.mkFlake { inherit inputs; } {
-      imports = [
-        mcp-modules.flakeModules.mcpCore
-        mcp-modules.flakeModules.mcpDevGroup
-      ];
-    };
-}
-```
-
-### Template Integration
-
-```nix
-{
-  # Existing template inputs...
-  inputs.mcp-modules.url = "github:lessuselesss/mcp-flake-modules";
-
-  outputs = inputs@{ flake-parts, mcp-modules, ... }:
-    flake-parts.lib.mkFlake { inherit inputs; } {
-      imports = [
-        # Existing template modules...
-        mcp-modules.flakeModules.mcpCore
-        mcp-modules.flakeModules.mcpDevGroup
-        mcp-modules.flakeModules.mcpAiGroup
-      ];
-
-      # Template-specific overrides
-      perSystem.mcp.groups.dev.autoStart = false;
-    };
-}
-```
-
-### Server Management
-
+### Development Workflow
 ```bash
-# Start server groups
-nix run .#mcp-dev      # Development servers
-nix run .#mcp-web      # Web development servers
-nix run .#mcp-ai       # AI assistance servers
-nix run .#mcp-data     # Database servers
+# Before committing: format and validate
+./scripts/run-precommit-hooks.sh format
+./scripts/run-precommit-hooks.sh quality --all-files
 
-# Monitor and control
-nix run .#mcp-status   # Check server status
-nix run .#mcp-stop     # Stop all servers
+# Quick validation
+./scripts/run-precommit-hooks.sh fast
 
-# Development tools
-mcp-dev help           # Show all commands
-mcp-dev logs git       # View server logs
-mcp-dev status         # Detailed status
+# Full test suite
+./scripts/run-precommit-hooks.sh test
+
+# CI-equivalent validation
+./scripts/run-precommit-hooks.sh ci
 ```
 
-## ⚙️ Configuration
+## 📋 Hook Categories
 
-### Server Configuration
+### 🔧 MCP-Specific Validation
+- **Server module structure** - Validates flake-parts wrapper, package exports, MCP config
+- **Group configurations** - Validates server groupings and nixosModules exports
+- **Launcher apps** - Validates app exports and program definitions
+- **Package availability** - Checks nixpkgs package availability (manual stage)
 
-```nix
-perSystem.mcp.servers.git.config = {
-  repositoryPath = "./";
-  allowPush = true;
-  enableHooks = true;
-};
-```
+### 🏗️ Flake-Parts Structure
+- **Module structure** - Ensures `{ inputs, ... }:` pattern and flake outputs
+- **Export consistency** - Validates export naming patterns
+- **Input parameters** - Detects bare NixOS modules, validates structure
+- **Import consistency** - Ensures modules are properly imported
 
-### Group Configuration
+### 🎨 Code Quality
+- **alejandra** - Nix code formatting (check/auto-format)
+- **statix** - Anti-pattern detection and suggestions
+- **deadnix** - Dead code detection
+- **nix-syntax** - Comprehensive syntax validation
 
-```nix
-perSystem.mcp.groups.dev = {
-  servers = [ "git" "filesystem" "github" ];
-  autoStart = false;
-  dependencies = [];
-};
-```
+### 🔒 Security & Best Practices
+- **detect-secrets** - Hardcoded secret detection with baseline
+- **ggshield** - GitGuardian enterprise security scanning
+- **shellcheck** - Shell script quality and security validation
 
-### Environment Variables
+### 🧪 Integration & Testing
+- **Evaluation tests** - Comprehensive Nix evaluation testing
+- **Flake validation** - Structure and metadata validation
+- **Build testing** - Verify outputs can be enumerated/built
 
+## 🛠️ Manual Operations
+
+### Run comprehensive tests
 ```bash
-# Required for specific servers
-export GITHUB_TOKEN="your_github_token"
-export CONTEXT7_TOKEN="your_context7_token"
-export OPENAI_API_KEY="your_openai_key"
-export ANTHROPIC_API_KEY="your_anthropic_key"
+./scripts/run-precommit-hooks.sh manual --verbose
 ```
 
-## 🎯 Use Cases
-
-### Web Development
-```nix
-imports = [
-  mcp-modules.flakeModules.mcpCore
-  mcp-modules.flakeModules.mcpWebGroup
-  mcp-modules.flakeModules.mcpDevGroup
-];
-```
-- Fetch server for API testing and content retrieval
-- Puppeteer for browser automation and testing
-- Git and GitHub for version control
-- Filesystem for project file management
-
-### AI-Assisted Development
-```nix
-imports = [
-  mcp-modules.flakeModules.mcpCore
-  mcp-modules.flakeModules.mcpAiGroup
-  mcp-modules.flakeModules.mcpDevGroup
-];
-```
-- Context7 for up-to-date library documentation
-- OpenAI/Anthropic for code generation and analysis
-- Git for code management
-- GitHub for collaboration
-
-### Data-Driven Applications
-```nix
-imports = [
-  mcp-modules.flakeModules.mcpCore
-  mcp-modules.flakeModules.mcpDataGroup
-  mcp-modules.flakeModules.mcpDevGroup
-];
-```
-- SQLite/PostgreSQL for database operations
-- Redis for caching and session management
-- Git for schema versioning
-- Filesystem for data file management
-
-### Full-Stack Development
-```nix
-imports = [
-  mcp-modules.flakeModules.mcpCore
-  mcp-modules.flakeModules.mcpWebGroup
-  mcp-modules.flakeModules.mcpDataGroup
-  mcp-modules.flakeModules.mcpAiGroup
-  mcp-modules.flakeModules.mcpDevGroup
-];
-```
-- Complete development environment
-- Web + database + AI capabilities
-- Comprehensive toolchain access
-
-## 🔧 Development
-
-### Requirements
-- Nix with flakes enabled
-- flake-parts
-- mcp-servers-nix (automatically included)
-
-### Development Environment
-
+### Auto-format all code
 ```bash
-git clone https://github.com/lessuselesss/mcp-flake-modules
-cd mcp-flake-modules
-nix develop
-
-# Run checks
-nix flake check
-
-# Format code
-nixfmt *.nix modules/**/*.nix
+./scripts/run-precommit-hooks.sh format
 ```
 
-### Adding New Servers
-
-1. Create server module in `modules/servers/new-server.nix`
-2. Add to `flake.nix` flakeModules
-3. Include in appropriate group modules
-4. Update documentation
-
-### Testing
-
+### Security-focused validation
 ```bash
-# Test basic functionality
-cd examples/basic-usage
-nix run .#demo
-
-# Test template integration
-cd examples/template-integration
-nix run .#template-init
-nix run .#dev-start
+./scripts/run-precommit-hooks.sh security --all-files
 ```
 
-## 📚 Examples
+## 📊 Performance Characteristics
 
-- **[Basic Usage](examples/basic-usage/)** - Simple MCP setup and usage
-- **[Template Integration](examples/template-integration/)** - Integration with development templates
+- **Fast hooks** (<2s): Structure validation, syntax checks
+- **Medium hooks** (2-10s): Quality analysis (statix, deadnix)
+- **Slow hooks** (>10s): Comprehensive testing, package availability (manual stage)
 
-## 🤝 Contributing
+## 🎯 Integration Points
 
-1. Fork the repository
-2. Create a feature branch: `git checkout -b feature/new-server`
-3. Make changes and test with examples
-4. Submit a pull request
+### Git Workflow
+- **Automatic**: Hooks run on `git commit`
+- **Manual**: Run specific hook categories as needed
+- **CI/CD**: Full validation pipeline for automated testing
 
-## 📄 License
+### Development Tools
+- **Editor integration**: Run hooks on file save
+- **CI integration**: pre-commit.ci for automated fixes
+- **Quality metrics**: Track hook performance and success rates
 
-MIT License - see [LICENSE](LICENSE) file for details.
+## 📚 Documentation
 
-## 🙏 Acknowledgments
+- **[Complete Hook Documentation](docs/PRE_COMMIT_HOOKS.md)** - Detailed hook descriptions and usage
+- **Configuration**: `.pre-commit-config.yaml` - Full hook configuration
+- **Secrets Management**: `.secrets.baseline` - Baseline for secret detection
 
-- [mcp-servers-nix](https://github.com/natsukium/mcp-servers-nix) - Provides the underlying MCP server packages
-- [flake-parts](https://github.com/hercules-ci/flake-parts) - Enables modular flake composition
-- [Model Context Protocol](https://modelcontextprotocol.io/) - The protocol enabling AI model integration
+## 🔧 Customization
+
+### Skip hooks temporarily
+```bash
+SKIP=statix-check,deadnix-check git commit -m "message"
+```
+
+### Run specific hooks
+```bash
+pre-commit run validate-mcp-server-structure --verbose
+pre-commit run --hook-stage manual comprehensive-test-suite
+```
+
+### Update configuration
+Edit `.pre-commit-config.yaml` to:
+- Modify hook arguments
+- Change file patterns
+- Add/remove hooks
+- Adjust performance settings
+
+## 🎪 Example Workflows
+
+### New MCP Server Development
+```bash
+# 1. Create server module
+vim modules/servers/my-server.nix
+
+# 2. Validate structure
+./scripts/run-precommit-hooks.sh mcp
+
+# 3. Check quality
+./scripts/run-precommit-hooks.sh quality --fix
+
+# 4. Final validation
+./scripts/run-precommit-hooks.sh run --all-files
+```
+
+### Release Preparation
+```bash
+# 1. Format all code
+./scripts/run-precommit-hooks.sh format
+
+# 2. Run comprehensive validation
+./scripts/run-precommit-hooks.sh ci
+
+# 3. Run manual test suite
+./scripts/run-precommit-hooks.sh manual
+```
+
+### Daily Development
+```bash
+# Quick checks before commit
+./scripts/run-precommit-hooks.sh fast
+
+# Quality review
+./scripts/run-precommit-hooks.sh quality --verbose
+
+# Security scan
+./scripts/run-precommit-hooks.sh security
+```
 
 ---
 
-**Start building with dynamic MCP server management today!** 🚀
+**Built with inspiration from nixos-dendrix patterns, enhanced for MCP-specific validation requirements.**

@@ -1,0 +1,277 @@
+name: Claude Auto-Fix CI Failures
+
+on:
+  workflow_run:
+    workflows: ["MCP Flake-Modules CI Pipeline"]
+    types:
+      - completed
+
+permissions:
+  contents: write
+  pull-requests: write
+  actions: read
+  issues: write
+  id-token: write
+
+jobs:
+  auto-fix:
+    if: |
+      github.event.workflow_run.conclusion == 'failure' &&
+      github.event.workflow_run.pull_requests[0] &&
+      !startsWith(github.event.workflow_run.head_branch, 'claude-auto-fix-')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_branch }}
+          fetch-depth: 0
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Setup git identity
+        run: |
+          git config --global user.email "claude[bot]@users.noreply.github.com"
+          git config --global user.name "claude[bot]"
+
+      - name: Create fix branch
+        id: branch
+        run: |
+          BRANCH_NAME="claude-auto-fix-${{ github.event.workflow_run.head_branch }}-${{ github.run_id }}"
+          git checkout -b "$BRANCH_NAME"
+          echo "branch_name=$BRANCH_NAME" >> $GITHUB_OUTPUT
+
+      - name: Get CI failure details
+        id: failure_details
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const run = await github.rest.actions.getWorkflowRun({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              run_id: ${{ github.event.workflow_run.id }}
+            });
+
+            const jobs = await github.rest.actions.listJobsForWorkflowRun({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              run_id: ${{ github.event.workflow_run.id }}
+            });
+
+            const failedJobs = jobs.data.jobs.filter(job => job.conclusion === 'failure');
+
+            let errorDetails = [];
+            for (const job of failedJobs) {
+              const steps = job.steps.filter(step => step.conclusion === 'failure');
+              for (const step of steps) {
+                errorDetails.push(`Job: ${job.name}, Step: ${step.name}`);
+              }
+            }
+
+            return {
+              pr_number: ${{ github.event.workflow_run.pull_requests[0].number }},
+              errors: errorDetails.join('\n'),
+              head_sha: run.data.head_sha
+            };
+
+      - name: Install Nix
+        uses: cachix/install-nix-action@v24
+        with:
+          extra_nix_config: |
+            experimental-features = nix-command flakes
+
+      - name: Setup Context7 MCP for documentation access
+        run: |
+          echo "Setting up Context7 MCP server for documentation access..."
+          npm install -g @modelcontextprotocol/cli
+
+      - name: Use Claude to fix CI failures
+        uses: anthropics/claude-code-action@v1
+        with:
+          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          read_files: |
+            README.md
+            flake.nix
+            modules/core.nix
+          mcp_servers: |
+            context7:
+              command: mcp
+              args: ["run", "context7"]
+              env:
+                CONTEXT7_API_KEY: ${{ secrets.CONTEXT7_API_KEY }}
+          prompt: |
+            The MCP Flake-Modules CI pipeline failed on PR #${{ fromJson(steps.failure_details.outputs.result).pr_number }}.
+
+            Failed jobs and steps:
+            ${{ fromJson(steps.failure_details.outputs.result).errors }}
+
+            **🔗 DOCUMENTATION ACCESS:** You have access to Context7 MCP server for up-to-date documentation.
+            When encountering flake-parts, Nix, or MCP-related issues:
+            - Use Context7 to fetch current documentation from `/hercules-ci/flake-parts`
+            - Use Context7 to fetch Nix documentation from `/nixos/nix`
+            - Use Context7 to fetch MCP documentation from `/modelcontextprotocol/specification`
+
+            Always cross-reference error patterns with current upstream documentation to ensure fixes use latest best practices.
+
+            CRITICAL CONTEXT - This is an MCP (Model Context Protocol) server management system using flake-parts architecture.
+
+            FLAKE-PARTS MODULE STRUCTURE (MANDATORY):
+            Every file in ./modules/ is a flake-parts module that MUST follow this pattern:
+            ```nix
+            { inputs, ... }:
+            {
+              # For flakeModules:
+              flake.flakeModules.MODULE-NAME = { inputs, ... }: {
+                # Module content here
+              };
+
+              # For per-system outputs:
+              perSystem = { pkgs, ... }: {
+                packages.something = pkgs.hello;
+              };
+            }
+            ```
+
+            MCP SERVER MODULE STRUCTURE (MANDATORY):
+            MCP server modules in ./modules/servers/ MUST have:
+            ```nix
+            { inputs, ... }:
+            {
+              flake.flakeModules.mcpServerName = { inputs, ... }: {
+                perSystem = { pkgs, ... }: {
+                  mcp = {
+                    servers.serverName = {
+                      package = pkgs.somePackage;
+                      config = {
+                        # Server-specific configuration
+                      };
+                    };
+                  };
+                };
+              };
+            }
+            ```
+
+            COMMON VIOLATIONS TO FIX:
+            1. Missing flake-parts wrapper - files must start with `{ inputs, ... }:`
+            2. Missing flake.flakeModules exports - all modules must export via flakeModules
+            3. Incorrect MCP server structure - servers need package and config
+            4. Missing perSystem for packages/apps/devShells
+            5. Syntax errors in Nix expressions
+
+            EXAMPLE OF WRONG vs RIGHT:
+
+            WRONG (not flake-parts):
+            ```nix
+            { pkgs }:
+            {
+              something = pkgs.hello;
+            }
+            ```
+
+            RIGHT (proper flake-parts module):
+            ```nix
+            { inputs, ... }:
+            {
+              flake.flakeModules.mcpSomething = { inputs, ... }: {
+                perSystem = { pkgs, ... }: {
+                  packages.something = pkgs.hello;
+                };
+              };
+            }
+            ```
+
+            **DOCUMENTATION-DRIVEN FIXING APPROACH:**
+            1. Analyze the specific CI failure error messages
+            2. If the error involves flake-parts patterns, syntax, or structure - use Context7 to fetch current documentation
+            3. Cross-reference the error with upstream best practices
+            4. Apply the fix using the most current patterns and conventions
+            5. Ensure the fix aligns with both the error resolution AND current documentation
+
+            **Context7 Usage Examples:**
+            - For flake-parts issues: Query `/hercules-ci/flake-parts` for module patterns
+            - For Nix syntax errors: Query `/nixos/nix` for language reference
+            - For MCP concepts: Query `/modelcontextprotocol/specification` for protocol details
+
+            Please analyze the CI failure logs, leverage Context7 for up-to-date documentation when needed, and fix ONLY the issues causing the failures.
+            Make minimal, targeted changes using current best practices. Do not refactor unrelated code.
+
+      - name: Check if changes were made
+        id: check_changes
+        run: |
+          if [ -n "$(git status --porcelain)" ]; then
+            echo "changes=true" >> $GITHUB_OUTPUT
+          else
+            echo "changes=false" >> $GITHUB_OUTPUT
+          fi
+
+      - name: Commit and push changes
+        if: steps.check_changes.outputs.changes == 'true'
+        run: |
+          git add -A
+          git commit -m "fix: Auto-fix CI failures from PR #${{ fromJson(steps.failure_details.outputs.result).pr_number }}
+
+          This commit automatically fixes the following CI failures:
+          ${{ fromJson(steps.failure_details.outputs.result).errors }}
+
+          Co-authored-by: claude[bot] <claude[bot]@users.noreply.github.com>"
+          git push origin ${{ steps.branch.outputs.branch_name }}
+
+      - name: Create Pull Request
+        if: steps.check_changes.outputs.changes == 'true'
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const pr = await github.rest.pulls.create({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              title: `[Auto-Fix] CI failures from PR #${{ fromJson(steps.failure_details.outputs.result).pr_number }}`,
+              body: `## 🤖 Automated CI Fix
+
+              This PR automatically fixes CI failures from PR #${{ fromJson(steps.failure_details.outputs.result).pr_number }}.
+
+              ### Failed Jobs and Steps:
+              \`\`\`
+              ${{ fromJson(steps.failure_details.outputs.result).errors }}
+              \`\`\`
+
+              ### What was fixed:
+              Claude analyzed the CI logs and made the necessary corrections to resolve the failures using up-to-date documentation via Context7 MCP server.
+
+              ### Next Steps:
+              1. Review the changes
+              2. Merge if the fixes look correct
+              3. The original PR should then pass CI
+
+              ---
+              *Generated by Claude Code Action with Context7 documentation access* 🤖`,
+              head: `${{ steps.branch.outputs.branch_name }}`,
+              base: `${{ github.event.workflow_run.head_branch }}`,
+            });
+
+            // Add labels
+            await github.rest.issues.addLabels({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: pr.data.number,
+              labels: ['auto-fix', 'ci-failure']
+            });
+
+            // Link to original PR
+            await github.rest.issues.createComment({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: ${{ fromJson(steps.failure_details.outputs.result).pr_number }},
+              body: `🤖 Claude has created PR #${pr.data.number} to automatically fix the CI failures using Context7 documentation access.`
+            });
+
+      - name: Comment if no changes needed
+        if: steps.check_changes.outputs.changes == 'false'
+        uses: actions/github-script@v7
+        with:
+          script: |
+            await github.rest.issues.createComment({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: ${{ fromJson(steps.failure_details.outputs.result).pr_number }},
+              body: `🤖 Claude analyzed the CI failures but found no changes were needed. The failures may be transient or require manual intervention.`
+            });
